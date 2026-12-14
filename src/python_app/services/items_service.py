@@ -1,0 +1,11 @@
+import os
+
+from ..database import ServiceDatabase
+from ..items import Item, router
+from ..service_factory import create_service_app
+
+database = ServiceDatabase(
+    os.getenv("ITEMS_DATABASE_PATH", "data/items.db"),
+    tables=[Item.__table__],
+)
+app = create_service_app("Items Service", [router], database)
