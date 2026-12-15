@@ -1,13 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field as PydanticField
 from sqlmodel import Field, Session, SQLModel, select
 
 from .database import get_session
 from .security import AuthenticatedUser
 
-router = APIRouter()
+router = APIRouter(tags=["CRUD Operations"])
 
 
 class Item(SQLModel, table=True):
@@ -22,6 +22,11 @@ class Item(SQLModel, table=True):
 class ItemCreate(SQLModel):
     title: str = PydanticField(min_length=1, max_length=200)
     description: str = PydanticField(default="", max_length=2000)
+
+
+class ItemUpdate(SQLModel):
+    title: str | None = PydanticField(default=None, min_length=1, max_length=200)
+    description: str | None = PydanticField(default=None, max_length=2000)
 
 
 class ItemResponse(SQLModel):
@@ -69,3 +74,52 @@ def list_items(user: AuthenticatedUser, session: DatabaseSession) -> list[ItemRe
             ItemResponse(id=item.id, title=item.title, description=item.description)
         )
     return responses
+
+
+def get_owned_item(
+    item_id: int,
+    user: AuthenticatedUser,
+    session: DatabaseSession,
+) -> Item:
+    item = session.get(Item, item_id)
+    if item is None or item.user_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found",
+        )
+    return item
+
+
+@router.put("/items/{item_id}", response_model=ItemResponse)
+@router.patch("/items/{item_id}", response_model=ItemResponse)
+def update_item(
+    item_id: int,
+    item: ItemUpdate,
+    user: AuthenticatedUser,
+    session: DatabaseSession,
+) -> ItemResponse:
+    database_item = get_owned_item(item_id, user, session)
+    if item.title is not None:
+        database_item.title = item.title
+    if item.description is not None:
+        database_item.description = item.description
+
+    session.add(database_item)
+    session.commit()
+    session.refresh(database_item)
+    return ItemResponse(
+        id=item_id,
+        title=database_item.title,
+        description=database_item.description,
+    )
+
+
+@router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_item(
+    item_id: int,
+    user: AuthenticatedUser,
+    session: DatabaseSession,
+) -> None:
+    database_item = get_owned_item(item_id, user, session)
+    session.delete(database_item)
+    session.commit()

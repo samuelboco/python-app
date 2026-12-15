@@ -233,6 +233,45 @@ def test_list_items(auth_client: TestClient, items_client: TestClient) -> None:
     assert response.json() == [created_item.json()]
 
 
+def test_update_and_delete_item(
+    auth_client: TestClient, items_client: TestClient
+) -> None:
+    username, password = register_user(auth_client)
+    headers = authenticated_headers(auth_client, username, password)
+    created_item = items_client.post(
+        "/items",
+        json={"title": "Before update", "description": "Original description"},
+        headers=headers,
+    )
+    assert created_item.status_code == 201
+    item_id = created_item.json()["id"]
+
+    updated_item = items_client.patch(
+        f"/items/{item_id}",
+        json={"title": "After update"},
+        headers=headers,
+    )
+    assert updated_item.status_code == 200
+    assert updated_item.json() == {
+        "id": item_id,
+        "title": "After update",
+        "description": "Original description",
+    }
+
+    deleted_item = items_client.delete(
+        f"/items/{item_id}",
+        headers=headers,
+    )
+    assert deleted_item.status_code == 204
+
+    missing_item = items_client.patch(
+        f"/items/{item_id}",
+        json={"description": "Missing"},
+        headers=headers,
+    )
+    assert missing_item.status_code == 404
+
+
 def test_analyze_csv(client: TestClient) -> None:
     response = client.post(
         "/pandas/analyze",
@@ -394,6 +433,10 @@ def main() -> None:
                     lambda: test_create_item(auth_client, items_client),
                 ),
                 ("list_items", lambda: test_list_items(auth_client, items_client)),
+                (
+                    "update_and_delete_item",
+                    lambda: test_update_and_delete_item(auth_client, items_client),
+                ),
                 ("analyze_csv", lambda: test_analyze_csv(data_client)),
                 (
                     "pandas_numeric_stats",

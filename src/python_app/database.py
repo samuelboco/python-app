@@ -12,6 +12,7 @@ class ServiceDatabase:
         self.tables = tuple(tables)
         self.engine = create_engine(
             f"sqlite:///{self.path.as_posix()}",
+            # "postgres://c474db9759e2003978a5c9eaed00e77fff6159a3e9e0772b538895ecb414942d:sk_F3cL3-0W6elSUOFjBB_HO@db.prisma.io:5432/postgres?sslmode=require"
             connect_args={"check_same_thread": False},
         )
         event.listen(self.engine, "connect", self._enable_sqlite_foreign_keys)

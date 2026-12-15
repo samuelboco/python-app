@@ -2,7 +2,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-router = APIRouter(prefix="/ml", tags=["machine learning"])
+router = APIRouter(prefix="/machine-learning", tags=["Machine Learning"])
 
 _model: tuple[np.ndarray, int] | None = None
 

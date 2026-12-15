@@ -16,7 +16,7 @@ from .security import ALGORITHM, AuthenticatedUser, SECRET_KEY, unauthorized
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 password_hash = PasswordHash.recommended()
-router = APIRouter()
+router = APIRouter(tags=["User"])
 
 
 class User(SQLModel, table=True):

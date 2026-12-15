@@ -18,12 +18,12 @@ files and schemas are independent.
 
 ## Quick Start
 
-Run the services locally with Docker Compose from this directory. In
-PowerShell, generate a development JWT secret and start the stack:
+Run the services locally with Docker Compose from this directory. In Ubuntu,
+generate a development JWT secret and start the stack:
 
-```powershell
-$env:SECRET_KEY = (python -c "import secrets; print(secrets.token_hex(32))")
-docker compose up --build
+```bash
+export SECRET_KEY="$(python3 -c "import secrets; print(secrets.token_hex(32))")"
+docker compose up --build -d
 ```
 
 The gateway is available at http://localhost:8000 and its OpenAPI docs at
@@ -34,11 +34,53 @@ Stop the stack with `docker compose down`; persisted data remains.
 
 Run the standalone service and gateway checks:
 
-```powershell
+```bash
 uv run python test_client.py
 ```
 
 Tests use temporary databases and a mocked gateway transport.
+
+## Manage items
+
+All item endpoints require a bearer access token. Items are scoped to the
+authenticated user; attempting to update or delete another user's item returns
+HTTP 404. Replace `YOUR_TOKEN` below with the access token obtained from
+`POST /auth/token`.
+
+Create an item with `POST /items`:
+
+```bash
+curl -X POST http://localhost:8000/items \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Shopping list","description":"Milk and bread"}'
+```
+
+List your items with `GET /items`:
+
+```bash
+curl http://localhost:8000/items \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+Update one or both fields with `PATCH /items/{item_id}`. `PUT` is also
+supported with the same partial-update behavior. Titles must be 1–200
+characters; descriptions can be up to 2,000 characters:
+
+```bash
+curl -X PATCH http://localhost:8000/items/1 \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Updated shopping list"}'
+```
+
+Delete an item with `DELETE /items/{item_id}`. A successful deletion returns
+HTTP 204 with no response body:
+
+```bash
+curl -X DELETE http://localhost:8000/items/1 \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
 
 ## Analyze a CSV with pandas
 
@@ -115,10 +157,10 @@ Build and publish `python-app-microservices:local` to a registry accessible by
 the cluster, or load that image into a local cluster. Create a JWT secret, then
 apply the manifests:
 
-```powershell
-$secret = python -c "import secrets; print(secrets.token_hex(32))"
+```bash
+SECRET="$(python3 -c "import secrets; print(secrets.token_hex(32))")"
 docker build -t python-app-microservices:local .
-kubectl create secret generic app-secrets --from-literal="jwt-secret=$secret"
+kubectl create secret generic app-secrets --from-literal="jwt-secret=$SECRET"
 kubectl apply -f k8s/microservices.yaml
 ```
 
@@ -133,7 +175,7 @@ and stop the old app before migrating. The migration command copies records
 into the separate Compose database paths and refuses to overwrite non-empty
 destinations:
 
-```powershell
+```bash
 uv run python -m python_app.migrate --source app.db
 ```
 

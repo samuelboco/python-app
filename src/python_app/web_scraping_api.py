@@ -13,7 +13,7 @@ from urllib.request import (
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-router = APIRouter(prefix="/scrape", tags=["web scraping"])
+router = APIRouter(prefix="/scrape", tags=["Web Scraping"])
 
 MAX_HTML_BYTES = 1_000_000
 MAX_LINKS = 20

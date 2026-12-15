@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-router = APIRouter()
+router = APIRouter(prefix="/data-science", tags=["Data Science"])
 
 
 def read_csv(file: UploadFile) -> pd.DataFrame:
@@ -18,7 +18,7 @@ def read_csv(file: UploadFile) -> pd.DataFrame:
         ) from error
 
 
-@router.post("/pandas/analyze")
+@router.post("/analyze")
 def analyze_csv(
     file: Annotated[UploadFile, File(description="CSV file to analyze")],
 ) -> dict[str, object]:
@@ -36,7 +36,7 @@ def analyze_csv(
     }
 
 
-@router.post("/pandas/numeric-stats")
+@router.post("/numeric-stats")
 def numeric_stats(
     file: Annotated[UploadFile, File(description="CSV file to analyze")],
 ) -> dict[str, object]:
@@ -68,7 +68,7 @@ def numeric_stats(
     return {"rows": len(data), "numeric_stats": statistics}
 
 
-@router.post("/pandas/normalize")
+@router.post("/normalize")
 def normalize_csv(
     file: Annotated[UploadFile, File(description="CSV file to normalize")],
 ) -> dict[str, object]:
