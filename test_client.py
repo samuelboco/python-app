@@ -128,6 +128,21 @@ def test_service_database_isolation() -> None:
     assert "users" not in items_tables
 
 
+def test_postgresql_database_urls() -> None:
+    from python_app.database import ServiceDatabase
+
+    for url in (
+        "postgres://user:password@localhost:5432/auth",
+        "postgresql://user:password@localhost:5432/auth",
+    ):
+        database = ServiceDatabase(url, tables=[])
+        try:
+            assert database.engine.dialect.name == "postgresql"
+            assert database.engine.dialect.driver == "psycopg"
+        finally:
+            database.dispose()
+
+
 def test_legacy_database_migration() -> None:
     from python_app.migrate import migrate_shared_database
 
@@ -178,6 +193,21 @@ def test_register_user(auth_client: TestClient) -> None:
         json={"username": username, "password": password},
     )
     assert response.status_code == 409
+
+
+def test_username_case_insensitivity(auth_client: TestClient) -> None:
+    username, password = register_user(auth_client)
+    duplicate = auth_client.post(
+        "/auth/register",
+        json={"username": username.swapcase(), "password": password},
+    )
+    login = auth_client.post(
+        "/auth/token",
+        data={"username": username.swapcase(), "password": password},
+    )
+
+    assert duplicate.status_code == 409
+    assert login.status_code == 200
 
 
 def test_login(auth_client: TestClient) -> None:
@@ -424,8 +454,13 @@ def main() -> None:
                 ("gateway_proxy", test_gateway_proxy),
                 ("gateway_openapi", test_gateway_openapi),
                 ("service_database_isolation", test_service_database_isolation),
+                ("postgresql_database_urls", test_postgresql_database_urls),
                 ("legacy_database_migration", test_legacy_database_migration),
                 ("register_user", lambda: test_register_user(auth_client)),
+                (
+                    "username_case_insensitivity",
+                    lambda: test_username_case_insensitivity(auth_client),
+                ),
                 ("login", lambda: test_login(auth_client)),
                 ("read_current_user", lambda: test_read_current_user(auth_client)),
                 (

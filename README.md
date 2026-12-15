@@ -8,13 +8,32 @@ The public API is served through a gateway on port 8000. It routes existing
 paths to three independently runnable services:
 
 - **Auth service** owns registration, login, and `/users/me`, with its own
-  SQLite database.
-- **Items service** owns `/items` and its own SQLite database. It validates
-  signed auth tokens locally instead of querying the auth service.
+  database (SQLite by default).
+- **Items service** owns `/items` and its own database (SQLite by default). It
+  validates signed auth tokens locally instead of querying the auth service.
 - **Data service** owns the pandas, machine-learning, and web-scraping APIs.
 
 The auth and items services share only the JWT signing secret. Their database
 files and schemas are independent.
+
+### Use PostgreSQL
+
+The auth and items services accept `AUTH_DATABASE_URL` and
+`ITEMS_DATABASE_URL`, respectively. Set them to SQLAlchemy PostgreSQL URLs to
+use PostgreSQL instead of the default SQLite files. For example, with
+PostgreSQL reachable from the containers at `db.example.com` (replace this
+hostname with your database host):
+
+```bash
+export AUTH_DATABASE_URL="postgresql+psycopg://app:password@db.example.com:5432/auth"
+export ITEMS_DATABASE_URL="postgresql+psycopg://app:password@db.example.com:5432/items"
+docker compose up --build -d
+```
+
+Create the `auth` and `items` databases and PostgreSQL user before starting the
+services. Keep credentials out of source control; percent-encode reserved
+characters in URL credentials. `AUTH_DATABASE_PATH` and `ITEMS_DATABASE_PATH`
+remain available as SQLite fallbacks.
 
 ## Quick Start
 
@@ -167,6 +186,16 @@ kubectl apply -f k8s/microservices.yaml
 The manifests create individual services, persistent claims for auth and item
 databases, and a load-balanced gateway. The data service has one replica because
 its trained model is currently held in process memory.
+
+To use PostgreSQL in Kubernetes, set `AUTH_DATABASE_URL` and
+`ITEMS_DATABASE_URL` and create the optional database URL secret before applying
+the manifests:
+
+```bash
+kubectl create secret generic database-urls \
+  --from-literal="auth=$AUTH_DATABASE_URL" \
+  --from-literal="items=$ITEMS_DATABASE_URL"
+```
 
 ## Migrating an existing database
 

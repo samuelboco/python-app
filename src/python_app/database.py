@@ -7,15 +7,24 @@ from sqlmodel import Session, SQLModel, create_engine
 
 
 class ServiceDatabase:
-    def __init__(self, path: str | Path, tables: Sequence[Table]) -> None:
-        self.path = Path(path)
+    def __init__(self, connection: str | Path, tables: Sequence[Table]) -> None:
+        connection_string = str(connection)
+        if "://" in connection_string:
+            if connection_string.startswith(("postgres://", "postgresql://")):
+                connection_string = connection_string.replace(
+                    "postgres://", "postgresql+psycopg://", 1
+                ).replace("postgresql://", "postgresql+psycopg://", 1)
+            self.path: Path | None = None
+            engine_options: dict[str, Any] = {}
+        else:
+            self.path = Path(connection)
+            connection_string = f"sqlite:///{self.path.as_posix()}"
+            engine_options = {"connect_args": {"check_same_thread": False}}
+
         self.tables = tuple(tables)
-        self.engine = create_engine(
-            f"sqlite:///{self.path.as_posix()}",
-            # "postgres://c474db9759e2003978a5c9eaed00e77fff6159a3e9e0772b538895ecb414942d:sk_F3cL3-0W6elSUOFjBB_HO@db.prisma.io:5432/postgres?sslmode=require"
-            connect_args={"check_same_thread": False},
-        )
-        event.listen(self.engine, "connect", self._enable_sqlite_foreign_keys)
+        self.engine = create_engine(connection_string, **engine_options)
+        if self.engine.dialect.name == "sqlite":
+            event.listen(self.engine, "connect", self._enable_sqlite_foreign_keys)
 
     @staticmethod
     def _enable_sqlite_foreign_keys(connection: Any, _: Any) -> None:
@@ -28,7 +37,8 @@ class ServiceDatabase:
             yield session
 
     def init_database(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
         SQLModel.metadata.create_all(self.engine, tables=list(self.tables))
 
     def dispose(self) -> None:

@@ -27,6 +27,7 @@ services:
     command: ["uvicorn", "python_app.services.auth_service:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment before starting Compose}
+      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:-}
       AUTH_DATABASE_PATH: /data/auth.db
     volumes:
       - ./data/auth:/data
@@ -41,6 +42,7 @@ services:
     command: ["uvicorn", "python_app.services.items_service:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment before starting Compose}
+      ITEMS_DATABASE_URL: ${ITEMS_DATABASE_URL:-}
       ITEMS_DATABASE_PATH: /data/items.db
     volumes:
       - ./data/items:/data

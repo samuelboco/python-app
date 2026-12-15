@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from pydantic import Field as PydanticField
-from sqlalchemy import Column, String
+from sqlalchemy import Column, Index, String, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Field, Session, SQLModel, select
 
@@ -23,10 +23,11 @@ class User(SQLModel, table=True):
     __tablename__ = "users"
 
     id: int | None = Field(default=None, primary_key=True)
-    username: str = Field(
-        sa_column=Column(String(50, collation="NOCASE"), nullable=False, unique=True)
-    )
+    username: str = Field(sa_column=Column(String(50), nullable=False))
     password_hash: str
+
+
+Index("uq_users_username_lower", func.lower(User.username), unique=True)
 
 
 class UserCreate(SQLModel):
@@ -85,7 +86,9 @@ def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     session: DatabaseSession,
 ) -> TokenResponse:
-    user = session.exec(select(User).where(User.username == form_data.username)).first()
+    user = session.exec(
+        select(User).where(func.lower(User.username) == form_data.username.lower())
+    ).first()
     if user is None or not password_hash.verify(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

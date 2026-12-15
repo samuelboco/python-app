@@ -39,6 +39,12 @@ spec:
                   key: jwt-secret
             - name: AUTH_DATABASE_PATH
               value: /data/auth.db
+            - name: AUTH_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: database-urls
+                  key: auth
+                  optional: true
           volumeMounts:
             - name: auth-data
               mountPath: /data
@@ -107,6 +113,12 @@ spec:
                   key: jwt-secret
             - name: ITEMS_DATABASE_PATH
               value: /data/items.db
+            - name: ITEMS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: database-urls
+                  key: items
+                  optional: true
           volumeMounts:
             - name: items-data
               mountPath: /data
