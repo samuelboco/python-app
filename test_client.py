@@ -93,6 +93,29 @@ def test_gateway_openapi() -> None:
     assert "/openapi.json" in docs_response.text
 
 
+def test_cloud_application(client: TestClient) -> None:
+    response = client.get("/openapi.json")
+    assert response.status_code == 200
+    paths = response.json()["paths"]
+    assert {
+        "/auth/register",
+        "/items",
+        "/pandas/analyze",
+        "/ml/train",
+        "/scrape",
+    }.issubset(paths)
+
+    username, password = register_user(client)
+    headers = authenticated_headers(client, username, password)
+    item = client.post(
+        "/items",
+        json={"title": "Cloud app item", "description": "Uses the items database"},
+        headers=headers,
+    )
+    assert item.status_code == 201
+    assert item.json()["title"] == "Cloud app item"
+
+
 def _create_gateway_app(transport: httpx.AsyncBaseTransport) -> FastAPI:
     from python_app.main import create_app
 
@@ -437,14 +460,22 @@ def main() -> None:
         os.environ["SECRET_KEY"] = "test-secret-key-for-microservices-123456"
         os.environ["AUTH_DATABASE_PATH"] = str(data_dir / "auth.db")
         os.environ["ITEMS_DATABASE_PATH"] = str(data_dir / "items.db")
+        os.environ["AUTH_DATABASE_URL"] = (
+            f"sqlite:///{(data_dir / 'auth.db').as_posix()}"
+        )
+        os.environ["ITEMS_DATABASE_URL"] = (
+            f"sqlite:///{(data_dir / 'items.db').as_posix()}"
+        )
 
         from python_app.main import app as gateway_app
+        from python_app.cloud_app import app as cloud_app
         from python_app.services.auth_service import app as auth_app
         from python_app.services.data_service import app as data_app
         from python_app.services.items_service import app as items_app
 
         with (
             TestClient(gateway_app) as gateway_client,
+            TestClient(cloud_app) as cloud_client,
             TestClient(auth_app) as auth_client,
             TestClient(items_app) as items_client,
             TestClient(data_app) as data_client,
@@ -453,6 +484,7 @@ def main() -> None:
                 ("root", lambda: test_root(gateway_client)),
                 ("gateway_proxy", test_gateway_proxy),
                 ("gateway_openapi", test_gateway_openapi),
+                ("cloud_application", lambda: test_cloud_application(cloud_client)),
                 ("service_database_isolation", test_service_database_isolation),
                 ("postgresql_database_urls", test_postgresql_database_urls),
                 ("legacy_database_migration", test_legacy_database_migration),

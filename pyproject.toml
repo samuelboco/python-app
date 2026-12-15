@@ -22,7 +22,7 @@ dependencies = [
 module-root = "src"
 
 [tool.fastapi]
-entrypoint = "python_app.main:app"
+entrypoint = "python_app.cloud_app:app"
 
 
 [project.scripts]

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field as PydanticField
 from sqlmodel import Field, Session, SQLModel, select
 
-from .database import get_session
+from .database import get_items_session
 from .security import AuthenticatedUser
 
 router = APIRouter(tags=["CRUD Operations"])
@@ -35,7 +35,7 @@ class ItemResponse(SQLModel):
     description: str
 
 
-DatabaseSession = Annotated[Session, Depends(get_session)]
+DatabaseSession = Annotated[Session, Depends(get_items_session)]
 
 
 @router.post("/items", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)

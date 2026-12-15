@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-router = APIRouter(prefix="/data-science", tags=["Data Science"])
+router = APIRouter(prefix="/pandas", tags=["Data Science"])
 
 
 def read_csv(file: UploadFile) -> pd.DataFrame:

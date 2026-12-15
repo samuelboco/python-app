@@ -2,6 +2,7 @@ services:
   api-gateway:
     image: python-app-microservices:local
     build: .
+    # Compose keeps the split-service topology; FastAPI Cloud uses cloud_app.py.
     command: ["uvicorn", "python_app.main:app", "--host", "0.0.0.0", "--port", "8080"]
     ports:
       - "8000:8080"

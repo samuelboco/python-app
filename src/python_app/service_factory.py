@@ -1,18 +1,23 @@
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Callable, Generator, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
+from sqlmodel import Session
 
 from .database import ServiceDatabase, get_session
+
+
+SessionDependency = Callable[[], Generator[Session, None, None]]
 
 
 def create_service_app(
     title: str,
     routers: Sequence[APIRouter],
     database: ServiceDatabase | None = None,
+    session_dependency: SessionDependency = get_session,
 ) -> FastAPI:
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         if database is not None:
             database.init_database()
         yield
@@ -21,7 +26,7 @@ def create_service_app(
 
     app = FastAPI(title=title, lifespan=lifespan)
     if database is not None:
-        app.dependency_overrides[get_session] = database.get_session
+        app.dependency_overrides[session_dependency] = database.get_session
     for router in routers:
         app.include_router(router)
 

@@ -4,8 +4,9 @@ FastAPI application organized as a small microservice system.
 
 ## Microservice architecture
 
-The public API is served through a gateway on port 8000. It routes existing
-paths to three independently runnable services:
+For local Docker Compose deployments, the public API is served through a
+gateway on port 8000. It routes requests to three independently runnable
+services:
 
 - **Auth service** owns registration, login, and `/users/me`, with its own
   database (SQLite by default).
@@ -15,6 +16,10 @@ paths to three independently runnable services:
 
 The auth and items services share only the JWT signing secret. Their database
 files and schemas are independent.
+
+For FastAPI Cloud, `python_app.cloud_app:app` serves the API routers directly in
+one Cloud app. The auth and items services still use separate databases. This
+avoids needing Cloud deployments to reach Compose-only service hostnames.
 
 ### Use PostgreSQL
 
@@ -34,6 +39,27 @@ Create the `auth` and `items` databases and PostgreSQL user before starting the
 services. Keep credentials out of source control; percent-encode reserved
 characters in URL credentials. `AUTH_DATABASE_PATH` and `ITEMS_DATABASE_PATH`
 remain available as SQLite fallbacks.
+
+### Deploy to FastAPI Cloud
+
+The Cloud entrypoint is configured in `pyproject.toml`. Create separate
+PostgreSQL databases for auth and items, then configure these variables in the
+FastAPI Cloud dashboard before deploying:
+
+- `SECRET_KEY`: a random secret of at least 32 characters; mark it as secret.
+- `AUTH_DATABASE_URL`: PostgreSQL URL for the auth database; mark it as secret.
+- `ITEMS_DATABASE_URL`: PostgreSQL URL for the items database; mark it as secret.
+
+Use `postgresql+psycopg://` URLs and percent-encode reserved characters in
+credentials. Then deploy from the project directory:
+
+```bash
+uv run fastapi deploy
+```
+
+The Cloud app requires both database URLs and does not silently fall back to
+local SQLite files. Docker Compose remains available for running the
+split-service topology locally.
 
 ## Quick Start
 

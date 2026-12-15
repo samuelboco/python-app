@@ -10,7 +10,7 @@ from sqlalchemy import Column, Index, String, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Field, Session, SQLModel, select
 
-from .database import get_session
+from .database import get_auth_session
 from .security import ALGORITHM, AuthenticatedUser, SECRET_KEY, unauthorized
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
@@ -47,7 +47,7 @@ class TokenResponse(SQLModel):
     token_type: str
 
 
-DatabaseSession = Annotated[Session, Depends(get_session)]
+DatabaseSession = Annotated[Session, Depends(get_auth_session)]
 
 
 def create_access_token(username: str, user_id: int) -> str:
