@@ -49,9 +49,5 @@ def get_session() -> Generator[Session, None, None]:
     raise RuntimeError("Configure a service-specific database session dependency.")
 
 
-def get_auth_session() -> Generator[Session, None, None]:
-    raise RuntimeError("Configure the authentication database session dependency.")
-
-
 def get_items_session() -> Generator[Session, None, None]:
     raise RuntimeError("Configure the items database session dependency.")

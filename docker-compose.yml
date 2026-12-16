@@ -7,12 +7,9 @@ services:
     ports:
       - "8000:8080"
     environment:
-      AUTH_SERVICE_URL: http://auth-service:8000
       ITEMS_SERVICE_URL: http://items-service:8000
       DATA_SERVICE_URL: http://data-service:8000
     depends_on:
-      auth-service:
-        condition: service_healthy
       items-service:
         condition: service_healthy
       data-service:
@@ -23,26 +20,10 @@ services:
       timeout: 3s
       retries: 3
 
-  auth-service:
-    image: python-app-microservices:local
-    command: ["uvicorn", "python_app.services.auth_service:app", "--host", "0.0.0.0", "--port", "8000"]
-    environment:
-      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment before starting Compose}
-      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:-}
-      AUTH_DATABASE_PATH: /data/auth.db
-    volumes:
-      - ./data/auth:/data
-    healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health')"]
-      interval: 15s
-      timeout: 3s
-      retries: 3
-
   items-service:
     image: python-app-microservices:local
     command: ["uvicorn", "python_app.services.items_service:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
-      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment before starting Compose}
       ITEMS_DATABASE_URL: ${ITEMS_DATABASE_URL:-}
       ITEMS_DATABASE_PATH: /data/items.db
     volumes:

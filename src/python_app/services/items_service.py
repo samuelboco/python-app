@@ -1,7 +1,7 @@
 import os
 
 from ..database import ServiceDatabase, get_items_session
-from ..items import Item, router
+from ..items import Item, migrate_legacy_item_owner, router
 from ..service_factory import create_service_app
 
 database = ServiceDatabase(
@@ -14,4 +14,5 @@ app = create_service_app(
     [router],
     database,
     session_dependency=get_items_session,
+    database_initializer=lambda: migrate_legacy_item_owner(database.engine),
 )

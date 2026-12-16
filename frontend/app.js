@@ -1,11 +1,4 @@
-let accessToken = null;
-
 const notice = document.querySelector("#notice");
-const authForm = document.querySelector("#auth-form");
-const accountState = document.querySelector("#account-state");
-const accountName = document.querySelector("#account-name");
-const accountHint = document.querySelector("#account-hint");
-const signoutButton = document.querySelector("#signout");
 const itemsList = document.querySelector("#items-list");
 
 function showNotice(message, isError = false) {
@@ -21,12 +14,7 @@ function formatDetail(detail) {
 }
 
 async function apiRequest(path, options = {}) {
-  const headers = new Headers(options.headers || {});
-  if (accessToken) {
-    headers.set("Authorization", `Bearer ${accessToken}`);
-  }
-
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(path, options);
   if (response.status === 204) {
     return null;
   }
@@ -43,36 +31,7 @@ async function apiRequest(path, options = {}) {
   return payload;
 }
 
-function setSignedIn(user) {
-  accountState.textContent = user ? "Signed in" : "Signed out";
-  accountState.classList.toggle("is-signed-in", Boolean(user));
-  accountName.textContent = user ? `Hello, ${user.username}` : "Your workspace is ready";
-  accountHint.textContent = user
-    ? "Your items are private to your account."
-    : "Sign in or create an account to manage items.";
-  signoutButton.hidden = !user;
-  document.querySelector(".avatar").textContent = user
-    ? user.username.charAt(0).toUpperCase()
-    : "U";
-  if (!user) {
-    itemsList.replaceChildren();
-    const empty = document.createElement("p");
-    empty.className = "empty-state";
-    empty.textContent = "Sign in to see your items.";
-    itemsList.append(empty);
-  }
-}
-
-async function loadCurrentUser() {
-  const user = await apiRequest("/users/me");
-  setSignedIn(user);
-  await loadItems();
-}
-
 async function loadItems() {
-  if (!accessToken) {
-    return;
-  }
   const items = await apiRequest("/items");
   itemsList.replaceChildren();
   if (items.length === 0) {
@@ -113,49 +72,8 @@ async function loadItems() {
   }
 }
 
-authForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const action = event.submitter?.value || "login";
-  const username = document.querySelector("#username").value.trim();
-  const password = document.querySelector("#password").value;
-
-  try {
-    if (action === "register") {
-      await apiRequest("/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-    }
-
-    const formData = new URLSearchParams({ username, password });
-    const token = await apiRequest("/auth/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: formData,
-    });
-    accessToken = token.access_token;
-    await loadCurrentUser();
-    showNotice(action === "register" ? "Account created. You are signed in." : "Welcome back.");
-  } catch (error) {
-    accessToken = null;
-    setSignedIn(null);
-    showNotice(error.message, true);
-  }
-});
-
-signoutButton.addEventListener("click", () => {
-  accessToken = null;
-  setSignedIn(null);
-  showNotice("You have signed out.");
-});
-
 document.querySelector("#item-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!accessToken) {
-    showNotice("Sign in before adding an item.", true);
-    return;
-  }
   const title = document.querySelector("#item-title");
   const description = document.querySelector("#item-description");
   try {
@@ -175,7 +93,7 @@ document.querySelector("#item-form").addEventListener("submit", async (event) =>
 
 itemsList.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]");
-  if (!button || !accessToken) {
+  if (!button) {
     return;
   }
   const card = button.closest(".item-card");
@@ -291,4 +209,7 @@ document.querySelector("#scrape-form").addEventListener("submit", async (event) 
   }
 });
 
-setSignedIn(null);
+loadItems().catch((error) => {
+  showNotice(error.message, true);
+  itemsList.querySelector(".empty-state").textContent = "Could not load items.";
+});

@@ -9,28 +9,24 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import SQLModel
 
 from .data_science import router as pandas_router
-from .database import ServiceDatabase, get_auth_session, get_items_session
-from .items import router as items_router
+from .database import ServiceDatabase, get_items_session
+from .items import migrate_legacy_item_owner, router as items_router
 from .machine_learning_api import router as machine_learning_router
-from .users import router as auth_router
+from .rate_limit import RateLimitMiddleware
 from .web_scraping_api import router as web_scraping_router
 
 
-def _required_database_url(name: str) -> str:
-    value = os.getenv(name) or os.getenv("DATABASE_URL")
+def _required_database_url() -> str:
+    value = os.getenv("ITEMS_DATABASE_URL") or os.getenv("DATABASE_URL")
     if not value:
         raise RuntimeError(
-            f"{name} or DATABASE_URL must be configured for the Cloud deployment."
+            "ITEMS_DATABASE_URL or DATABASE_URL must be configured for the Cloud deployment."
         )
     return value
 
 
-auth_database = ServiceDatabase(
-    _required_database_url("AUTH_DATABASE_URL"),
-    tables=[SQLModel.metadata.tables["users"]],
-)
 items_database = ServiceDatabase(
-    _required_database_url("ITEMS_DATABASE_URL"),
+    _required_database_url(),
     tables=[SQLModel.metadata.tables["items"]],
 )
 
@@ -38,18 +34,16 @@ items_database = ServiceDatabase(
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     try:
-        auth_database.init_database()
         items_database.init_database()
+        migrate_legacy_item_owner(items_database.engine)
         yield
     finally:
-        auth_database.dispose()
         items_database.dispose()
 
 
 app = FastAPI(title="Python App", lifespan=lifespan)
-app.dependency_overrides[get_auth_session] = auth_database.get_session
+app.add_middleware(RateLimitMiddleware)
 app.dependency_overrides[get_items_session] = items_database.get_session
-app.include_router(auth_router)
 app.include_router(items_router)
 app.include_router(pandas_router)
 app.include_router(machine_learning_router)
@@ -61,6 +55,7 @@ app.mount(
     StaticFiles(directory=frontend_dir, html=True),
     name="frontend",
 )
+
 
 @app.get("/", include_in_schema=False)
 def root() -> RedirectResponse:

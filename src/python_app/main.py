@@ -8,10 +8,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
+from .rate_limit import RateLimitMiddleware
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_SERVICE_URLS = {
-    "auth": "http://auth-service:8000",
     "items": "http://items-service:8000",
     "data": "http://data-service:8000",
 }
@@ -31,8 +32,6 @@ HOP_BY_HOP_HEADERS = {
 def _service_for_path(path: str) -> str:
     if path == "items" or path.startswith("items/"):
         return "items"
-    if path.startswith("auth/") or path.startswith("users/"):
-        return "auth"
     return "data"
 
 
@@ -61,6 +60,7 @@ def create_app(
         openapi_url=None,
         docs_url=None,
     )
+    app.add_middleware(RateLimitMiddleware)
 
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
@@ -89,7 +89,7 @@ def create_app(
         if not isinstance(paths, dict) or not isinstance(components, dict):
             raise RuntimeError("Invalid gateway OpenAPI schema state.")
 
-        for service in ("auth", "items", "data"):
+        for service in ("items", "data"):
             try:
                 upstream = await request.app.state.service_client.get(
                     f"{urls[service].rstrip('/')}/openapi.json"

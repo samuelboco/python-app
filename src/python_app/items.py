@@ -2,10 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field as PydanticField
+from sqlalchemy import Engine, inspect, text
 from sqlmodel import Field, Session, SQLModel, select
 
 from .database import get_items_session
-from .security import AuthenticatedUser
 
 router = APIRouter(tags=["CRUD Operations"])
 
@@ -16,7 +16,6 @@ class Item(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     title: str = Field(max_length=200)
     description: str = Field(default="", max_length=2000)
-    user_id: int = Field(index=True)
 
 
 class ItemCreate(SQLModel):
@@ -38,16 +37,28 @@ class ItemResponse(SQLModel):
 DatabaseSession = Annotated[Session, Depends(get_items_session)]
 
 
+def migrate_legacy_item_owner(engine: Engine) -> None:
+    inspector = inspect(engine)
+    if not inspector.has_table("items"):
+        return
+    columns = {column["name"] for column in inspector.get_columns("items")}
+    if "user_id" not in columns:
+        return
+
+    with engine.begin() as connection:
+        if engine.dialect.name == "sqlite":
+            connection.execute(text("DROP INDEX IF EXISTS ix_items_user_id"))
+        connection.execute(text("ALTER TABLE items DROP COLUMN user_id"))
+
+
 @router.post("/items", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
 def create_item(
     item: ItemCreate,
-    user: AuthenticatedUser,
     session: DatabaseSession,
 ) -> ItemResponse:
     database_item = Item(
         title=item.title,
         description=item.description,
-        user_id=user.id,
     )
     session.add(database_item)
     session.commit()
@@ -62,10 +73,8 @@ def create_item(
 
 
 @router.get("/items", response_model=list[ItemResponse])
-def list_items(user: AuthenticatedUser, session: DatabaseSession) -> list[ItemResponse]:
-    items = session.exec(
-        select(Item).where(Item.user_id == user.id).order_by(Item.id)
-    ).all()
+def list_items(session: DatabaseSession) -> list[ItemResponse]:
+    items = session.exec(select(Item).order_by(Item.id)).all()
     responses: list[ItemResponse] = []
     for item in items:
         if item.id is None:
@@ -76,13 +85,9 @@ def list_items(user: AuthenticatedUser, session: DatabaseSession) -> list[ItemRe
     return responses
 
 
-def get_owned_item(
-    item_id: int,
-    user: AuthenticatedUser,
-    session: DatabaseSession,
-) -> Item:
+def get_item(item_id: int, session: DatabaseSession) -> Item:
     item = session.get(Item, item_id)
-    if item is None or item.user_id != user.id:
+    if item is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
@@ -95,10 +100,9 @@ def get_owned_item(
 def update_item(
     item_id: int,
     item: ItemUpdate,
-    user: AuthenticatedUser,
     session: DatabaseSession,
 ) -> ItemResponse:
-    database_item = get_owned_item(item_id, user, session)
+    database_item = get_item(item_id, session)
     if item.title is not None:
         database_item.title = item.title
     if item.description is not None:
@@ -117,9 +121,8 @@ def update_item(
 @router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_item(
     item_id: int,
-    user: AuthenticatedUser,
     session: DatabaseSession,
 ) -> None:
-    database_item = get_owned_item(item_id, user, session)
+    database_item = get_item(item_id, session)
     session.delete(database_item)
     session.commit()

@@ -8,6 +8,7 @@ from .database import ServiceDatabase, get_session
 
 
 SessionDependency = Callable[[], Generator[Session, None, None]]
+DatabaseInitializer = Callable[[], None]
 
 
 def create_service_app(
@@ -15,11 +16,14 @@ def create_service_app(
     routers: Sequence[APIRouter],
     database: ServiceDatabase | None = None,
     session_dependency: SessionDependency = get_session,
+    database_initializer: DatabaseInitializer | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         if database is not None:
             database.init_database()
+            if database_initializer is not None:
+                database_initializer()
         yield
         if database is not None:
             database.dispose()

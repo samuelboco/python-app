@@ -4,33 +4,10 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-
-def register_user(client: TestClient) -> tuple[str, str]:
-    username = f"test_client_{uuid4().hex}"
-    password = "test-client-password"
-    response = client.post(
-        "/auth/register",
-        json={"username": username, "password": password},
-    )
-    assert response.status_code == 201
-    return username, password
-
-
-def authenticated_headers(
-    client: TestClient, username: str, password: str
-) -> dict[str, str]:
-    response = client.post(
-        "/auth/token",
-        data={"username": username, "password": password},
-    )
-    assert response.status_code == 200
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 def test_root(client: TestClient) -> None:
@@ -43,12 +20,42 @@ def test_root(client: TestClient) -> None:
     assert response.url.path == "/docs"
 
 
+def test_rate_limit() -> None:
+    from python_app.rate_limit import RateLimitMiddleware
+
+    app = FastAPI()
+    app.add_middleware(
+        RateLimitMiddleware,
+        max_requests=2,
+        window_seconds=60,
+    )
+
+    @app.get("/limited")
+    def limited() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    with TestClient(app) as client:
+        assert client.get("/limited").status_code == 200
+        assert client.get("/limited").status_code == 200
+        limited_response = client.get("/limited")
+        assert limited_response.status_code == 429
+        assert limited_response.json() == {
+            "detail": "Rate limit exceeded. Try again later."
+        }
+        assert int(limited_response.headers["retry-after"]) >= 1
+        assert client.get("/health").status_code == 200
+
+
 def test_gateway_proxy() -> None:
     async def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.host == "items-test"
         assert request.url.path == "/items"
         assert request.url.query == b"limit=5"
-        assert request.headers["authorization"] == "Bearer test-token"
+        assert request.headers["x-trace-id"] == "trace-123"
         return httpx.Response(200, json=[{"id": 1, "title": "Forwarded"}])
 
     transport = httpx.MockTransport(handler)
@@ -56,7 +63,7 @@ def test_gateway_proxy() -> None:
     with TestClient(app) as client:
         response = client.get(
             "/items?limit=5",
-            headers={"Authorization": "Bearer test-token"},
+            headers={"X-Trace-ID": "trace-123"},
         )
 
     assert response.status_code == 200
@@ -65,7 +72,6 @@ def test_gateway_proxy() -> None:
 
 def test_gateway_openapi() -> None:
     service_paths = {
-        "auth-test": "/auth/token",
         "items-test": "/items",
         "data-test": "/ml/predict",
     }
@@ -90,14 +96,21 @@ def test_gateway_openapi() -> None:
 
     assert response.status_code == 200
     schema = response.json()
-    assert {"/auth/token", "/items", "/ml/predict"}.issubset(schema["paths"])
+    assert {"/items", "/ml/predict"}.issubset(schema["paths"])
+    assert "/auth/token" not in schema["paths"]
     assert "/health" not in schema["paths"]
-    assert len(schema["tags"]) == 3
+    assert len(schema["tags"]) == 2
     assert docs_response.status_code == 200
     assert "/openapi.json" in docs_response.text
 
 
 def test_cloud_application(client: TestClient) -> None:
+    from python_app.rate_limit import RateLimitMiddleware
+
+    assert any(
+        middleware.cls is RateLimitMiddleware for middleware in client.app.user_middleware
+    )
+
     redirect = client.get("/", follow_redirects=False)
     assert redirect.status_code == 307
     assert redirect.headers["location"] == "/docs"
@@ -105,7 +118,11 @@ def test_cloud_application(client: TestClient) -> None:
     frontend = client.get("/app/")
     assert frontend.status_code == 200
     assert "YOUR API WORKSPACE" in frontend.text
-    assert client.get("/app/app.js").status_code == 200
+    assert "Create account" not in frontend.text
+    script = client.get("/app/app.js")
+    assert script.status_code == 200
+    assert "/auth/" not in script.text
+    assert "Authorization" not in script.text
     assert client.get("/app/styles.css").status_code == 200
 
     docs = client.get("/")
@@ -116,22 +133,24 @@ def test_cloud_application(client: TestClient) -> None:
     assert response.status_code == 200
     paths = response.json()["paths"]
     assert {
-        "/auth/register",
         "/items",
         "/pandas/analyze",
         "/ml/train",
         "/scrape",
     }.issubset(paths)
+    assert not any(
+        path.startswith("/auth/") or path.startswith("/users") for path in paths
+    )
+    assert client.post("/auth/token", data={"username": "unused"}).status_code == 404
+    assert client.get("/users/me").status_code == 404
 
-    username, password = register_user(client)
-    headers = authenticated_headers(client, username, password)
     item = client.post(
         "/items",
-        json={"title": "Cloud app item", "description": "Uses the items database"},
-        headers=headers,
+        json={"title": "Cloud app item", "description": "Public shared item"},
     )
     assert item.status_code == 201
     assert item.json()["title"] == "Cloud app item"
+    assert client.get("/items").json() == [item.json()]
 
 
 def _create_gateway_app(transport: httpx.AsyncBaseTransport) -> FastAPI:
@@ -139,7 +158,6 @@ def _create_gateway_app(transport: httpx.AsyncBaseTransport) -> FastAPI:
 
     return create_app(
         service_urls={
-            "auth": "http://auth-test:8000",
             "items": "http://items-test:8000",
             "data": "http://data-test:8000",
         },
@@ -147,14 +165,7 @@ def _create_gateway_app(transport: httpx.AsyncBaseTransport) -> FastAPI:
     )
 
 
-def test_service_database_isolation() -> None:
-    with closing(sqlite3.connect(os.environ["AUTH_DATABASE_PATH"])) as auth_db:
-        auth_tables = {
-            row[0]
-            for row in auth_db.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
-        }
+def test_items_database_schema() -> None:
     with closing(sqlite3.connect(os.environ["ITEMS_DATABASE_PATH"])) as items_db:
         items_tables = {
             row[0]
@@ -162,19 +173,20 @@ def test_service_database_isolation() -> None:
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
+        item_columns = {
+            row[1] for row in items_db.execute("PRAGMA table_info(items)")
+        }
 
-    assert "users" in auth_tables
-    assert "items" not in auth_tables
-    assert "items" in items_tables
-    assert "users" not in items_tables
+    assert items_tables == {"items"}
+    assert "user_id" not in item_columns
 
 
 def test_postgresql_database_urls() -> None:
     from python_app.database import ServiceDatabase
 
     for url in (
-        "postgres://user:password@localhost:5432/auth",
-        "postgresql://user:password@localhost:5432/auth",
+        "postgres://user:password@localhost:5432/items",
+        "postgresql://user:password@localhost:5432/items",
     ):
         database = ServiceDatabase(url, tables=[])
         try:
@@ -188,21 +200,67 @@ def test_cloud_database_url_configuration() -> None:
     from python_app.cloud_app import _required_database_url
 
     with patch.dict(os.environ, {"DATABASE_URL": "postgresql://shared/db"}, clear=True):
-        assert _required_database_url("AUTH_DATABASE_URL") == "postgresql://shared/db"
+        assert _required_database_url() == "postgresql://shared/db"
 
     with patch.dict(
         os.environ,
         {
             "DATABASE_URL": "postgresql://shared/db",
-            "AUTH_DATABASE_URL": "postgresql://auth/db",
+            "ITEMS_DATABASE_URL": "postgresql://items/db",
         },
         clear=True,
     ):
-        assert _required_database_url("AUTH_DATABASE_URL") == "postgresql://auth/db"
+        assert _required_database_url() == "postgresql://items/db"
+
+    with patch.dict(os.environ, {}, clear=True):
+        try:
+            _required_database_url()
+        except RuntimeError as error:
+            assert "ITEMS_DATABASE_URL or DATABASE_URL" in str(error)
+        else:
+            raise AssertionError("A Cloud database URL must be required")
+
+
+def test_legacy_item_owner_migration() -> None:
+    from sqlalchemy import create_engine, inspect, text
+
+    from python_app.items import migrate_legacy_item_owner
+
+    with TemporaryDirectory(prefix="python-app-item-schema-test-") as temp_dir:
+        database_path = Path(temp_dir) / "items.db"
+        engine = create_engine(f"sqlite:///{database_path.as_posix()}")
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE TABLE items (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
+                    "description TEXT NOT NULL, user_id INTEGER NOT NULL)"
+                )
+            )
+            connection.execute(text("CREATE INDEX ix_items_user_id ON items (user_id)"))
+            connection.execute(
+                text(
+                    "INSERT INTO items (id, title, description, user_id) "
+                    "VALUES (1, 'Existing', 'Preserve this item', 7)"
+                )
+            )
+
+        migrate_legacy_item_owner(engine)
+
+        assert "user_id" not in {
+            column["name"] for column in inspect(engine).get_columns("items")
+        }
+        with engine.begin() as connection:
+            assert connection.execute(
+                text("SELECT id, title, description FROM items")
+            ).one() == (1, "Existing", "Preserve this item")
+            connection.execute(
+                text("INSERT INTO items (title, description) VALUES ('New', '')")
+            )
+        engine.dispose()
 
 
 def test_legacy_database_migration() -> None:
-    from python_app.migrate import migrate_shared_database
+    from python_app.migrate import migrate_items_database
 
     with TemporaryDirectory(prefix="python-app-migration-test-") as temp_dir:
         root = Path(temp_dir)
@@ -224,120 +282,56 @@ def test_legacy_database_migration() -> None:
                     "INSERT INTO items VALUES (9, 'Saved item', 'From old database', 7)"
                 )
 
-        auth_path = root / "auth" / "auth.db"
         items_path = root / "items" / "items.db"
-        assert migrate_shared_database(source_path, auth_path, items_path) == (1, 1)
+        assert migrate_items_database(source_path, items_path) == 1
 
-        with closing(sqlite3.connect(auth_path)) as auth:
-            assert auth.execute(
-                "SELECT id, username, password_hash FROM users"
-            ).fetchone() == (7, "migrated-user", "hashed-password")
         with closing(sqlite3.connect(items_path)) as items:
             assert items.execute(
-                "SELECT id, title, description, user_id FROM items"
-            ).fetchone() == (9, "Saved item", "From old database", 7)
+                "SELECT id, title, description FROM items"
+            ).fetchone() == (9, "Saved item", "From old database")
+            columns = {row[1] for row in items.execute("PRAGMA table_info(items)")}
+            assert "user_id" not in columns
         try:
-            migrate_shared_database(source_path, auth_path, items_path)
+            migrate_items_database(source_path, items_path)
         except ValueError as error:
-            assert "already contains users rows" in str(error)
+            assert "already contains items rows" in str(error)
         else:
             raise AssertionError("Migration should not overwrite existing data")
 
 
-def test_register_user(auth_client: TestClient) -> None:
-    username, password = register_user(auth_client)
-    response = auth_client.post(
-        "/auth/register",
-        json={"username": username, "password": password},
-    )
-    assert response.status_code == 409
-
-
-def test_username_case_insensitivity(auth_client: TestClient) -> None:
-    username, password = register_user(auth_client)
-    duplicate = auth_client.post(
-        "/auth/register",
-        json={"username": username.swapcase(), "password": password},
-    )
-    login = auth_client.post(
-        "/auth/token",
-        data={"username": username.swapcase(), "password": password},
-    )
-
-    assert duplicate.status_code == 409
-    assert login.status_code == 200
-
-
-def test_login(auth_client: TestClient) -> None:
-    username, password = register_user(auth_client)
-    response = auth_client.post(
-        "/auth/token",
-        data={"username": username, "password": password},
-    )
-    assert response.status_code == 200
-    assert response.json()["token_type"] == "bearer"
-    assert response.json()["access_token"]
-
-
-def test_read_current_user(auth_client: TestClient) -> None:
-    response = auth_client.get("/users/me")
-    assert response.status_code == 401
-
-    username, password = register_user(auth_client)
-    headers = authenticated_headers(auth_client, username, password)
-    response = auth_client.get("/users/me", headers=headers)
-    assert response.status_code == 200
-    assert response.json()["username"] == username
-    assert "password" not in response.json()
-
-
-def test_create_item(
-    auth_client: TestClient, items_client: TestClient
-) -> None:
-    username, password = register_user(auth_client)
-    headers = authenticated_headers(auth_client, username, password)
-    response = items_client.post(
+def test_create_item(client: TestClient) -> None:
+    response = client.post(
         "/items",
         json={"title": "Test item", "description": "Created by TestClient"},
-        headers=headers,
     )
     assert response.status_code == 201
     assert response.json()["title"] == "Test item"
     assert response.json()["description"] == "Created by TestClient"
 
 
-def test_list_items(auth_client: TestClient, items_client: TestClient) -> None:
-    username, password = register_user(auth_client)
-    headers = authenticated_headers(auth_client, username, password)
-    created_item = items_client.post(
+def test_list_items(client: TestClient) -> None:
+    created_item = client.post(
         "/items",
         json={"title": "Listed item", "description": "Created by TestClient"},
-        headers=headers,
     )
     assert created_item.status_code == 201
 
-    response = items_client.get("/items", headers=headers)
+    response = client.get("/items")
     assert response.status_code == 200
-    assert response.json() == [created_item.json()]
+    assert created_item.json() in response.json()
 
 
-def test_update_and_delete_item(
-    auth_client: TestClient, items_client: TestClient
-) -> None:
-    username, password = register_user(auth_client)
-    headers = authenticated_headers(auth_client, username, password)
-    created_item = items_client.post(
+def test_update_and_delete_item(client: TestClient) -> None:
+    created_item = client.post(
         "/items",
         json={"title": "Before update", "description": "Original description"},
-        headers=headers,
     )
     assert created_item.status_code == 201
     item_id = created_item.json()["id"]
 
-    updated_item = items_client.patch(
+    updated_item = client.patch(
         f"/items/{item_id}",
         json={"title": "After update"},
-        headers=headers,
     )
     assert updated_item.status_code == 200
     assert updated_item.json() == {
@@ -346,16 +340,14 @@ def test_update_and_delete_item(
         "description": "Original description",
     }
 
-    deleted_item = items_client.delete(
+    deleted_item = client.delete(
         f"/items/{item_id}",
-        headers=headers,
     )
     assert deleted_item.status_code == 204
 
-    missing_item = items_client.patch(
+    missing_item = client.patch(
         f"/items/{item_id}",
         json={"description": "Missing"},
-        headers=headers,
     )
     assert missing_item.status_code == 404
 
@@ -492,56 +484,42 @@ def test_web_scraping(client: TestClient) -> None:
 def main() -> None:
     with TemporaryDirectory(prefix="python-app-test-client-") as temp_dir:
         data_dir = Path(temp_dir)
-        os.environ["SECRET_KEY"] = "test-secret-key-for-microservices-123456"
-        os.environ["AUTH_DATABASE_PATH"] = str(data_dir / "auth.db")
         os.environ["ITEMS_DATABASE_PATH"] = str(data_dir / "items.db")
-        os.environ["AUTH_DATABASE_URL"] = (
-            f"sqlite:///{(data_dir / 'auth.db').as_posix()}"
+        os.environ["DATABASE_URL"] = (
+            f"sqlite:///{(data_dir / 'cloud-items.db').as_posix()}"
         )
-        os.environ["ITEMS_DATABASE_URL"] = (
-            f"sqlite:///{(data_dir / 'items.db').as_posix()}"
-        )
+        os.environ.pop("ITEMS_DATABASE_URL", None)
 
         from python_app.main import app as gateway_app
         from python_app.cloud_app import app as cloud_app
-        from python_app.services.auth_service import app as auth_app
         from python_app.services.data_service import app as data_app
         from python_app.services.items_service import app as items_app
 
         with (
             TestClient(gateway_app) as gateway_client,
             TestClient(cloud_app) as cloud_client,
-            TestClient(auth_app) as auth_client,
             TestClient(items_app) as items_client,
             TestClient(data_app) as data_client,
         ):
             tests = (
                 ("root", lambda: test_root(gateway_client)),
+                ("rate_limit", test_rate_limit),
                 ("gateway_proxy", test_gateway_proxy),
                 ("gateway_openapi", test_gateway_openapi),
                 ("cloud_application", lambda: test_cloud_application(cloud_client)),
-                ("service_database_isolation", test_service_database_isolation),
+                ("items_database_schema", test_items_database_schema),
                 ("postgresql_database_urls", test_postgresql_database_urls),
                 (
                     "cloud_database_url_configuration",
                     test_cloud_database_url_configuration,
                 ),
+                ("legacy_item_owner_migration", test_legacy_item_owner_migration),
                 ("legacy_database_migration", test_legacy_database_migration),
-                ("register_user", lambda: test_register_user(auth_client)),
-                (
-                    "username_case_insensitivity",
-                    lambda: test_username_case_insensitivity(auth_client),
-                ),
-                ("login", lambda: test_login(auth_client)),
-                ("read_current_user", lambda: test_read_current_user(auth_client)),
-                (
-                    "create_item",
-                    lambda: test_create_item(auth_client, items_client),
-                ),
-                ("list_items", lambda: test_list_items(auth_client, items_client)),
+                ("create_item", lambda: test_create_item(items_client)),
+                ("list_items", lambda: test_list_items(items_client)),
                 (
                     "update_and_delete_item",
-                    lambda: test_update_and_delete_item(auth_client, items_client),
+                    lambda: test_update_and_delete_item(items_client),
                 ),
                 ("analyze_csv", lambda: test_analyze_csv(data_client)),
                 (

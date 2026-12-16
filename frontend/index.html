@@ -23,69 +23,26 @@
           <p class="eyebrow"><span class="live-dot"></span> YOUR API WORKSPACE</p>
           <h1>Good ideas,<br><span>meet good data.</span></h1>
           <p class="hero-description">
-            A friendly front door to your Python API. Manage your list, explore
-            a CSV, train a model, or inspect a public webpage.
+            A friendly front door to your Python API. Add and browse items,
+            explore a CSV, train a model, or inspect a public webpage.
           </p>
         </div>
         <div class="hero-note" aria-label="Available tools">
           <span class="note-label">IN THIS WORKSPACE</span>
           <div class="tool-pills">
-            <span>Accounts</span><span>Items</span><span>CSV</span>
-            <span>ML</span><span>Web</span>
+            <span>Items</span><span>CSV</span><span>ML</span><span>Web</span>
           </div>
-          <p>Five useful tools, one simple place.</p>
+          <p>Four useful tools, one simple place.</p>
         </div>
       </section>
 
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
-      <section class="panel account-panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">01 / ACCOUNT</p>
-            <h2>Make it yours</h2>
-          </div>
-          <span id="account-state" class="state-chip">Signed out</span>
-        </div>
-        <div class="account-content">
-          <form id="auth-form" class="auth-form">
-            <label>
-              Username
-              <input id="username" name="username" autocomplete="username"
-                minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.-]+" required>
-            </label>
-            <label>
-              Password
-              <input id="password" name="password" type="password"
-                autocomplete="current-password" minlength="8" maxlength="128" required>
-            </label>
-            <div class="button-row">
-              <button class="button button-primary" type="submit" value="login">
-                Sign in
-              </button>
-              <button class="button button-secondary" type="submit" value="register">
-                Create account
-              </button>
-            </div>
-          </form>
-          <div class="account-summary">
-            <div class="avatar" aria-hidden="true">U</div>
-            <div class="account-copy">
-              <strong id="account-name">Your workspace is ready</strong>
-              <span id="account-hint">Sign in or create an account to manage items.</span>
-            </div>
-            <button id="signout" class="button button-quiet" type="button" hidden>
-              Sign out
-            </button>
-          </div>
-        </div>
-      </section>
-
       <div class="workspace-grid">
         <section class="panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">02 / YOUR LIST</p>
+              <p class="eyebrow">01 / SHARED LIST</p>
               <h2>Small things, sorted</h2>
             </div>
             <span class="section-icon icon-coral" aria-hidden="true">01</span>
@@ -103,14 +60,14 @@
             <button class="button button-primary" type="submit">Add to my list</button>
           </form>
           <div id="items-list" class="items-list" aria-live="polite">
-            <p class="empty-state">Sign in to see your items.</p>
+            <p class="empty-state">Loading your shared items...</p>
           </div>
         </section>
 
         <section class="panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">03 / DATA EXPLORER</p>
+              <p class="eyebrow">02 / DATA EXPLORER</p>
               <h2>Give your CSV a look</h2>
             </div>
             <span class="section-icon icon-lilac" aria-hidden="true">02</span>
@@ -135,7 +92,7 @@
         <section class="panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">04 / PLAY WITH PREDICTIONS</p>
+              <p class="eyebrow">03 / PLAY WITH PREDICTIONS</p>
               <h2>Train a tiny model</h2>
             </div>
             <span class="section-icon icon-mint" aria-hidden="true">03</span>
@@ -167,7 +124,7 @@
         <section class="panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">05 / WEB SCOUT</p>
+              <p class="eyebrow">04 / WEB SCOUT</p>
               <h2>Take a peek at a page</h2>
             </div>
             <span class="section-icon icon-sky" aria-hidden="true">04</span>
