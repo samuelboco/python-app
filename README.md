@@ -61,6 +61,9 @@ reserved characters in URL credentials. Then deploy from the project directory:
 uv run fastapi deploy
 ```
 
+The interactive frontend is available at `/app/`; `/` continues to redirect to
+the API documentation at `/docs`.
+
 The Cloud app requires both database URLs and does not silently fall back to
 local SQLite files. Docker Compose remains available for running the
 split-service topology locally.

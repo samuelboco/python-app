@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f3ef">
+    <title>Python Lab | API Workspace</title>
+    <link rel="stylesheet" href="/app/styles.css">
+    <script src="/app/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/app/" aria-label="Python Lab home">
+        <span class="brand-mark">P</span>
+        <span>python<span class="brand-light">lab</span></span>
+      </a>
+      <a class="docs-link" href="/docs">API docs <span aria-hidden="true">&nearr;</span></a>
+    </header>
+
+    <main class="page-shell">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="live-dot"></span> YOUR API WORKSPACE</p>
+          <h1>Good ideas,<br><span>meet good data.</span></h1>
+          <p class="hero-description">
+            A friendly front door to your Python API. Manage your list, explore
+            a CSV, train a model, or inspect a public webpage.
+          </p>
+        </div>
+        <div class="hero-note" aria-label="Available tools">
+          <span class="note-label">IN THIS WORKSPACE</span>
+          <div class="tool-pills">
+            <span>Accounts</span><span>Items</span><span>CSV</span>
+            <span>ML</span><span>Web</span>
+          </div>
+          <p>Five useful tools, one simple place.</p>
+        </div>
+      </section>
+
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+      <section class="panel account-panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">01 / ACCOUNT</p>
+            <h2>Make it yours</h2>
+          </div>
+          <span id="account-state" class="state-chip">Signed out</span>
+        </div>
+        <div class="account-content">
+          <form id="auth-form" class="auth-form">
+            <label>
+              Username
+              <input id="username" name="username" autocomplete="username"
+                minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.-]+" required>
+            </label>
+            <label>
+              Password
+              <input id="password" name="password" type="password"
+                autocomplete="current-password" minlength="8" maxlength="128" required>
+            </label>
+            <div class="button-row">
+              <button class="button button-primary" type="submit" value="login">
+                Sign in
+              </button>
+              <button class="button button-secondary" type="submit" value="register">
+                Create account
+              </button>
+            </div>
+          </form>
+          <div class="account-summary">
+            <div class="avatar" aria-hidden="true">U</div>
+            <div class="account-copy">
+              <strong id="account-name">Your workspace is ready</strong>
+              <span id="account-hint">Sign in or create an account to manage items.</span>
+            </div>
+            <button id="signout" class="button button-quiet" type="button" hidden>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="workspace-grid">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">02 / YOUR LIST</p>
+              <h2>Small things, sorted</h2>
+            </div>
+            <span class="section-icon icon-coral" aria-hidden="true">01</span>
+          </div>
+          <form id="item-form" class="stack-form">
+            <label>
+              What needs doing?
+              <input id="item-title" maxlength="200" placeholder="e.g. Plan the weekend" required>
+            </label>
+            <label>
+              A little detail <span class="optional">(optional)</span>
+              <textarea id="item-description" maxlength="2000" rows="2"
+                placeholder="Add a note..."></textarea>
+            </label>
+            <button class="button button-primary" type="submit">Add to my list</button>
+          </form>
+          <div id="items-list" class="items-list" aria-live="polite">
+            <p class="empty-state">Sign in to see your items.</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">03 / DATA EXPLORER</p>
+              <h2>Give your CSV a look</h2>
+            </div>
+            <span class="section-icon icon-lilac" aria-hidden="true">02</span>
+          </div>
+          <p class="panel-intro">
+            Upload a CSV to preview rows, summarize numeric columns, or scale
+            values between zero and one.
+          </p>
+          <label class="file-picker">
+            <span class="file-icon" aria-hidden="true">+</span>
+            <span><strong id="file-name">Choose a CSV file</strong><small>CSV format</small></span>
+            <input id="csv-file" type="file" accept=".csv,text/csv">
+          </label>
+          <div class="button-row csv-actions">
+            <button class="button button-secondary" data-csv-action="analyze" type="button">Preview</button>
+            <button class="button button-secondary" data-csv-action="numeric-stats" type="button">Statistics</button>
+            <button class="button button-secondary" data-csv-action="normalize" type="button">Normalize</button>
+          </div>
+          <pre id="csv-result" class="result-box" aria-live="polite">Your result will appear here.</pre>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">04 / PLAY WITH PREDICTIONS</p>
+              <h2>Train a tiny model</h2>
+            </div>
+            <span class="section-icon icon-mint" aria-hidden="true">03</span>
+          </div>
+          <p class="panel-intro">
+            Fit a linear regression model with sample data, then try a prediction.
+          </p>
+          <div class="stack-form">
+            <label>
+              Training features <span class="field-hint">JSON rows</span>
+              <textarea id="training-features" rows="2" spellcheck="false">[[1],[2],[3]]</textarea>
+            </label>
+            <label>
+              Target values <span class="field-hint">JSON numbers</span>
+              <input id="training-targets" value="[3,5,7]" spellcheck="false">
+            </label>
+            <button id="train-model" class="button button-primary" type="button">Train model</button>
+          </div>
+          <div class="prediction-row">
+            <label>
+              Try these features
+              <input id="prediction-features" value="[[4],[5]]" spellcheck="false">
+            </label>
+            <button id="predict" class="button button-secondary" type="button">Predict</button>
+          </div>
+          <pre id="ml-result" class="result-box" aria-live="polite">Train a model to get started.</pre>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">05 / WEB SCOUT</p>
+              <h2>Take a peek at a page</h2>
+            </div>
+            <span class="section-icon icon-sky" aria-hidden="true">04</span>
+          </div>
+          <p class="panel-intro">
+            Fetch the title, headings, and links from a public webpage.
+          </p>
+          <form id="scrape-form" class="scrape-form">
+            <label>
+              Public webpage URL
+              <input id="scrape-url" type="url" value="https://example.com"
+                placeholder="https://example.com" required>
+            </label>
+            <button class="button button-primary" type="submit">Inspect page</button>
+          </form>
+          <pre id="scrape-result" class="result-box" aria-live="polite">Page details will appear here.</pre>
+        </section>
+      </div>
+
+      <footer class="footer">
+        <span>Built for curious minds.</span>
+        <a href="/docs">Explore the API <span aria-hidden="true">&nearr;</span></a>
+      </footer>
+    </main>
+  </body>
+</html>

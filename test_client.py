@@ -34,9 +34,13 @@ def authenticated_headers(
 
 
 def test_root(client: TestClient) -> None:
+    redirect = client.get("/", follow_redirects=False)
+    assert redirect.status_code == 307
+    assert httpx.URL(redirect.headers["location"]).path == "/docs"
+
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json() == {"message": "Hello World"}
+    assert response.url.path == "/docs"
 
 
 def test_gateway_proxy() -> None:
@@ -94,6 +98,20 @@ def test_gateway_openapi() -> None:
 
 
 def test_cloud_application(client: TestClient) -> None:
+    redirect = client.get("/", follow_redirects=False)
+    assert redirect.status_code == 307
+    assert redirect.headers["location"] == "/docs"
+
+    frontend = client.get("/app/")
+    assert frontend.status_code == 200
+    assert "YOUR API WORKSPACE" in frontend.text
+    assert client.get("/app/app.js").status_code == 200
+    assert client.get("/app/styles.css").status_code == 200
+
+    docs = client.get("/")
+    assert docs.status_code == 200
+    assert docs.url.path == "/docs"
+
     response = client.get("/openapi.json")
     assert response.status_code == 200
     paths = response.json()["paths"]

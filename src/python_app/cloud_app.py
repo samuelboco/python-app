@@ -1,8 +1,11 @@
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlmodel import SQLModel
 
 from .data_science import router as pandas_router
@@ -52,12 +55,15 @@ app.include_router(pandas_router)
 app.include_router(machine_learning_router)
 app.include_router(web_scraping_router)
 
+frontend_dir = Path(__file__).resolve().parents[2] / "frontend"
+app.mount(
+    "/app",
+    StaticFiles(directory=frontend_dir, html=True),
+    name="frontend",
+)
 
-@app.get("/")
-def root() -> dict[str, str]:
-    return {"message": "Hello World"}
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse(url="/docs")
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
