@@ -18,8 +18,9 @@ The auth and items services share only the JWT signing secret. Their database
 files and schemas are independent.
 
 For FastAPI Cloud, `python_app.cloud_app:app` serves the API routers directly in
-one Cloud app. The auth and items services still use separate databases. This
-avoids needing Cloud deployments to reach Compose-only service hostnames.
+one Cloud app. Auth and items can share a PostgreSQL database or use separate
+databases. This avoids needing Cloud deployments to reach Compose-only service
+hostnames.
 
 ### Use PostgreSQL
 
@@ -42,16 +43,19 @@ remain available as SQLite fallbacks.
 
 ### Deploy to FastAPI Cloud
 
-The Cloud entrypoint is configured in `pyproject.toml`. Create separate
-PostgreSQL databases for auth and items, then configure these variables in the
-FastAPI Cloud dashboard before deploying:
+The Cloud entrypoint is configured in `pyproject.toml`. In the FastAPI Cloud
+dashboard, configure the following environment variables before deploying:
 
 - `SECRET_KEY`: a random secret of at least 32 characters; mark it as secret.
-- `AUTH_DATABASE_URL`: PostgreSQL URL for the auth database; mark it as secret.
-- `ITEMS_DATABASE_URL`: PostgreSQL URL for the items database; mark it as secret.
+- `DATABASE_URL`: Prisma's direct PostgreSQL connection URL; mark it as secret.
 
-Use `postgresql+psycopg://` URLs and percent-encode reserved characters in
-credentials. Then deploy from the project directory:
+The same database URL is used for both auth and items, which create separate
+tables in that database. Use Prisma's direct PostgreSQL URL (the `postgres://`
+or `postgresql://` connection string, not a Prisma Accelerate `prisma://` URL).
+The app's PostgreSQL driver handles either standard scheme. If you prefer
+separate databases, set `AUTH_DATABASE_URL` and `ITEMS_DATABASE_URL` instead;
+either service-specific variable overrides `DATABASE_URL`. Percent-encode
+reserved characters in URL credentials. Then deploy from the project directory:
 
 ```bash
 uv run fastapi deploy

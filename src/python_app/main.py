@@ -71,6 +71,7 @@ def create_app(
         return {"status": "ok"}
 
     @app.get("/docs", include_in_schema=False)
+    
     def docs() -> Response:
         return get_swagger_ui_html(
             openapi_url="/openapi.json",

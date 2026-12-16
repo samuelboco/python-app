@@ -166,6 +166,23 @@ def test_postgresql_database_urls() -> None:
             database.dispose()
 
 
+def test_cloud_database_url_configuration() -> None:
+    from python_app.cloud_app import _required_database_url
+
+    with patch.dict(os.environ, {"DATABASE_URL": "postgresql://shared/db"}, clear=True):
+        assert _required_database_url("AUTH_DATABASE_URL") == "postgresql://shared/db"
+
+    with patch.dict(
+        os.environ,
+        {
+            "DATABASE_URL": "postgresql://shared/db",
+            "AUTH_DATABASE_URL": "postgresql://auth/db",
+        },
+        clear=True,
+    ):
+        assert _required_database_url("AUTH_DATABASE_URL") == "postgresql://auth/db"
+
+
 def test_legacy_database_migration() -> None:
     from python_app.migrate import migrate_shared_database
 
@@ -487,6 +504,10 @@ def main() -> None:
                 ("cloud_application", lambda: test_cloud_application(cloud_client)),
                 ("service_database_isolation", test_service_database_isolation),
                 ("postgresql_database_urls", test_postgresql_database_urls),
+                (
+                    "cloud_database_url_configuration",
+                    test_cloud_database_url_configuration,
+                ),
                 ("legacy_database_migration", test_legacy_database_migration),
                 ("register_user", lambda: test_register_user(auth_client)),
                 (

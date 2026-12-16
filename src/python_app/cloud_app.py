@@ -14,9 +14,11 @@ from .web_scraping_api import router as web_scraping_router
 
 
 def _required_database_url(name: str) -> str:
-    value = os.getenv(name)
+    value = os.getenv(name) or os.getenv("DATABASE_URL")
     if not value:
-        raise RuntimeError(f"{name} must be configured for the Cloud deployment.")
+        raise RuntimeError(
+            f"{name} or DATABASE_URL must be configured for the Cloud deployment."
+        )
     return value
 
 
