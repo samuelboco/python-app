@@ -1,6 +1,7 @@
 # python-app
 
 FastAPI application organized as a small microservice system.
+
 Live App : https://python-app.fastapicloud.dev/app/
 
 ## Microservice architecture
